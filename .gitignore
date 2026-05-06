@@ -1,0 +1,10 @@
+results/
+data/
+assets/out/
+*.log
+*.out
+*.err
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/

@@ -1,0 +1,39 @@
+name = "CharacterizingElectronicScatteringRates"
+uuid = "cfc7bb6a-0636-4fbb-a9d6-cf764e5953a1"
+authors = ["Jack Farrell"]
+version = "0.1.0"
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+FermiSea = "17eb78a2-c272-434d-a5cf-0011aaf8e6bd"
+HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
+HOHQMesh = "e4f4c7b8-17cb-445a-93c5-f69190ed6c8c"
+OrdinaryDiffEqSSPRK = "669c94d9-1f4b-4b64-b377-1aa079aa2388"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+Sockets = "6462fe0b-24de-5631-8697-dd941f90decc"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+Trixi = "a7f1ee26-1774-49b1-8366-f1abc58fbfcb"
+
+[sources]
+FermiSea = {path = "../../FermiSea.jl"}
+
+[compat]
+Dates = "1.11.0"
+FermiSea = "0.1.0"
+HDF5 = "0.17"
+HOHQMesh = "0.2"
+OrdinaryDiffEqSSPRK = "1"
+Printf = "1.11.0"
+SciMLBase = "2"
+Sockets = "1.11.0"
+StaticArrays = "1.9"
+Trixi = "0.15"
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
