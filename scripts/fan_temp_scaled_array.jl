@@ -24,7 +24,7 @@ using FermiSea
 using CharacterizingElectronicScatteringRates: SolverConfig, append_branching_data!,
     collect_contact_currents, compute_a1_b1_relative_l2_residual, compute_branching_ratios,
     flush_logs, parse_env, parse_env_float_list, relative_l2_callbacks_builder,
-    select_case_positions, solve_fan_case, stage_worker_mesh, submit_sweep!,
+    select_case_positions, solve_fan_case, stage_worker_mesh,
     write_transport_summary!
 
 # ------------------------------------------------------------------------------------------
@@ -132,18 +132,26 @@ if !haskey(ENV, "SLURM_ARRAY_TASK_ID")
     cp(geometry_path, joinpath(sweep_dir, basename(geometry_path)); force = true)
     cp(mesh_path, joinpath(sweep_dir, basename(mesh_path)); force = true)
 
-    submit_sweep!(;
-        script = abspath(@__FILE__),
-        n_jobs,
-        project_dir = project_env,
-        env = Dict("EK_SWEEP_DIR" => sweep_dir, "FERMISEA_SWEEP_DIR" => sweep_dir,
-                   "JULIA_NUM_THREADS" => slurm_cpus),
-        sbatch = merge(slurm, Dict(
-            :output => joinpath(log_dir, "slurm-%A_%a.out"),
-            :error => joinpath(log_dir, "slurm-%A_%a.err"),
-            :chdir => project_root,
-        )),
-    )
+    slurm_out = joinpath(log_dir, "slurm-%A_%a.out")
+    slurm_err = joinpath(log_dir, "slurm-%A_%a.err")
+    export_list = "ALL,EK_SWEEP_DIR=$(sweep_dir),FERMISEA_SWEEP_DIR=$(sweep_dir),JULIA_NUM_THREADS=$(slurm_cpus)"
+    cmd = String[
+        "sbatch",
+        "--array=1-$(n_jobs)",
+        "--job-name=$(slurm[:job_name])",
+        "--time=$(slurm[:time])",
+        "--cpus-per-task=$(slurm_cpus)",
+        "--mem=$(slurm[:mem])",
+        "--account=$(slurm[:account])",
+        "--partition=$(slurm[:partition])",
+        "--qos=$(slurm[:qos])",
+        "--output=$(slurm_out)",
+        "--error=$(slurm_err)",
+        "--export=$(export_list)",
+        "--chdir=$(project_root)",
+        "--wrap=julia --project=$(project_env) --threads=$(slurm_cpus) $(abspath(@__FILE__))",
+    ]
+    run(Cmd(cmd))
 
     @info "Submitted" sweep_dir mesh = basename(mesh_path)
     flush_logs()

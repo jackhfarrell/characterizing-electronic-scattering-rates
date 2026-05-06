@@ -249,25 +249,32 @@ function submit_current_control_sweep!(spec::CurrentControlSweepSpec)
         mesh_builder = build_fan_slenderness_matched_hohqmesh,
     )
 
-    sbatch_submit = slurm_dict(spec.slurm)
-    sbatch_submit[:output] = joinpath(dirs.logs, "slurm-%A_%a.out")
-    sbatch_submit[:error] = joinpath(dirs.logs, "slurm-%A_%a.err")
-    sbatch_submit[:chdir] = spec.paths.root
-
     current_control_sweep_metadata!(sweep_dir, spec)
     cp(spec.paths.geometry_path, joinpath(sweep_dir, basename(spec.paths.geometry_path));
        force = true)
 
-    submit_sweep!(;
-        script = joinpath(scripts_dir(), current_control_script_name(spec)),
-        n_jobs = layout.n_jobs,
-        project_dir = spec.paths.project_env,
-        env = Dict(
-            "EK_SWEEP_DIR" => sweep_dir,
-            "JULIA_NUM_THREADS" => spec.slurm.cpus_per_task,
-        ),
-        sbatch = sbatch_submit,
-    )
+    slurm_cpus = spec.slurm.cpus_per_task
+    slurm_out = joinpath(dirs.logs, "slurm-%A_%a.out")
+    slurm_err = joinpath(dirs.logs, "slurm-%A_%a.err")
+    export_list = "ALL,EK_SWEEP_DIR=$(sweep_dir),JULIA_NUM_THREADS=$(slurm_cpus)"
+    script = joinpath(scripts_dir(), current_control_script_name(spec))
+    cmd = String[
+        "sbatch",
+        "--array=1-$(layout.n_jobs)",
+        "--job-name=$(spec.slurm.job_name)",
+        "--time=$(spec.slurm.time)",
+        "--cpus-per-task=$(slurm_cpus)",
+        "--mem=$(spec.slurm.mem)",
+        "--account=$(spec.slurm.account)",
+        "--partition=$(spec.slurm.partition)",
+        "--qos=$(spec.slurm.qos)",
+        "--output=$(slurm_out)",
+        "--error=$(slurm_err)",
+        "--export=$(export_list)",
+        "--chdir=$(spec.paths.root)",
+        "--wrap=julia --project=$(spec.paths.project_env) --threads=$(slurm_cpus) $(script)",
+    ]
+    run(Cmd(cmd))
 
     @info "Submitted" output_dir = sweep_dir shared_mesh = shared_mesh_path
     flush_logs()
