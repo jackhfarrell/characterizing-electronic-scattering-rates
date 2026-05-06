@@ -1,19 +1,31 @@
-# This script runs the fan current-fraction sweep. It is intentionally explicit: launch it
-# once to submit the SLURM array, and each array worker solves its assigned gamma_ee slice.
+# This script is a "self-submitting SLURM" (TM) (jk).  There may be a better way to do
+# this, but I prefer having exactly one julia script to run per experiment even on the
+# cluster.
+#
+# The idea is that the script has two "modes".  If it is ran manually (initially), it is
+# supposed to submit a SLURM array job and exit w/o doing anything else. When it is run
+# within a SLURM array job though, it is meant to run some simulations with the appropriate
+# parameters for that task.
+#
+# To detect whether the script is being run within a SLURM array job, we check for the
+# environment variable SLURM_ARRAY_TASK_ID being set.
+# If it is not set, we are in "submit mode" and submit a SLURM array job and exit.
+# If it is submitted with SLURM_ARRAY_TASK_ID set, it will run the experiment for that task.
+# TODO: factor out common setup code, more helpers, etc
+#
+# In particular, this script sweeps gamma_mr and gamma_ee in the fan geometry and saves
+# the current partition among the drain contacts.
 
 using Dates
-using HDF5
-using OrdinaryDiffEqSSPRK
 using Printf
-using SciMLBase
 using Sockets: gethostname
 using FermiSea
-using Trixi
 
 using CharacterizingElectronicScatteringRates: SolverConfig, append_branching_data!,
     collect_contact_currents, compute_a1_b1_relative_l2_residual, compute_branching_ratios,
-    flush_logs, relative_l2_callbacks_builder, select_gamma_ee_chunk_positions,
-    solve_fan_case, stage_worker_mesh, submit_sweep!, write_transport_summary!
+    flush_logs, gamma_grid_lookup,
+    relative_l2_callbacks_builder, select_gamma_ee_chunk_positions, solve_fan_case,
+    stage_worker_mesh, submit_sweep!, write_transport_summary!
 
 # ------------------------------------------------------------------------------------------
 # Setup
@@ -93,66 +105,6 @@ slurm = Dict(
 )
 
 # ------------------------------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------------------------------
-# Small bits of local naming and HDF5 metadata keep the worker loop readable.
-
-function case_basename(gamma_mr, gamma_ee)
-    gmr = @sprintf("%0.3e", gamma_mr)
-    gee = @sprintf("%0.3e", gamma_ee)
-    return "fan_gmr_$(gmr)_gee_$(gee)"
-end
-
-transport_filename(gamma_mr, gamma_ee) = case_basename(gamma_mr, gamma_ee) * "_transport.h5"
-cartesian_filename(gamma_mr, gamma_ee) = case_basename(gamma_mr, gamma_ee) * "_grid.h5"
-mesh_native_filename(gamma_mr, gamma_ee) = case_basename(gamma_mr, gamma_ee) * "_mesh_native.h5"
-
-function gamma_lookup(gamma_mr_vals, gamma_ee_vals, idx)
-    n_mr = length(gamma_mr_vals)
-    i_mr = (idx - 1) % n_mr + 1
-    i_ee = (idx - 1) ÷ n_mr + 1
-    return gamma_mr_vals[i_mr], gamma_ee_vals[i_ee]
-end
-
-function case_attrs(gamma_mr, gamma_ee, gamma3, convergence_metric_value)
-    return Dict{String, Any}(
-        "case_name" => case_basename(gamma_mr, gamma_ee),
-        "gamma_mr" => gamma_mr,
-        "gamma_ee" => gamma_ee,
-        "gamma3" => gamma3,
-        "sweep_name" => name,
-        "convergence_metric_name" => convergence_metric_name,
-        "convergence_metric_label" => convergence_metric_label,
-        "convergence_metric_tolerance" => convergence_metric_tol,
-        "convergence_metric_denominator_floor" => convergence_metric_denominator_floor,
-        "convergence_metric_value" => convergence_metric_value,
-        "residual_diagnostic_tolerance" => solver_config.residual_tol,
-        "minimum_accepted_steps" => minimum_accepted_steps,
-        "saved_observables" => "all_harmonics,contact_currents,drain_branching_ratios",
-    )
-end
-
-function save_branching_case!(path, sol, semi, gamma_mr, gamma_ee, gamma3, contact_currents,
-                              branching_ratios, normalization_mode, convergence_metric_value;
-                              mesh_native = false)
-    if mesh_native
-        save_mesh_native(sol, semi, path; refine = mesh_native_refine)
-    else
-        save_cartesian(sol, semi, path; nvisnodes = cartesian_nvisnodes)
-    end
-    append_branching_data!(
-        path,
-        contact_currents,
-        branching_ratios,
-        normalization_mode;
-        contact_names,
-        branch_ratio_contact_names,
-        branch_ratio_labels,
-        metadata_attrs = case_attrs(gamma_mr, gamma_ee, gamma3, convergence_metric_value),
-    )
-end
-
-# ------------------------------------------------------------------------------------------
 # Submit Mode
 # ------------------------------------------------------------------------------------------
 
@@ -221,7 +173,7 @@ u0_override = nothing
 t0 = now()
 
 for (k_case, index_global) in enumerate(case_positions)
-    gamma_mr, gamma_ee = gamma_lookup(gamma_mr_vals, gamma_ee_vals, index_global)
+    gamma_mr, gamma_ee = gamma_grid_lookup(gamma_mr_vals, gamma_ee_vals, index_global)
     gamma3 = gamma_ee
     warm = use_warm_starts && !isnothing(u0_override)
 
@@ -256,7 +208,27 @@ for (k_case, index_global) in enumerate(case_positions)
         branch_ratio_contact_names,
     )
 
-    transport_path = joinpath(transport_dir, transport_filename(gamma_mr, gamma_ee))
+    gmr_s = @sprintf("%0.3e", gamma_mr)
+    gee_s = @sprintf("%0.3e", gamma_ee)
+    base = "fan_gmr_$(gmr_s)_gee_$(gee_s)"
+
+    attrs = Dict{String, Any}(
+        "case_name" => base,
+        "gamma_mr" => gamma_mr,
+        "gamma_ee" => gamma_ee,
+        "gamma3" => gamma3,
+        "sweep_name" => name,
+        "convergence_metric_name" => convergence_metric_name,
+        "convergence_metric_label" => convergence_metric_label,
+        "convergence_metric_tolerance" => convergence_metric_tol,
+        "convergence_metric_denominator_floor" => convergence_metric_denominator_floor,
+        "convergence_metric_value" => metric,
+        "residual_diagnostic_tolerance" => solver_config.residual_tol,
+        "minimum_accepted_steps" => minimum_accepted_steps,
+        "saved_observables" => "all_harmonics,contact_currents,drain_branching_ratios",
+    )
+
+    transport_path = joinpath(transport_dir, base * "_transport.h5")
     write_transport_summary!(
         transport_path,
         contact_currents,
@@ -265,17 +237,34 @@ for (k_case, index_global) in enumerate(case_positions)
         contact_names,
         branch_ratio_contact_names,
         branch_ratio_labels,
-        metadata_attrs = case_attrs(gamma_mr, gamma_ee, gamma3, metric),
+        metadata_attrs = merge(attrs, Dict("saved_observables" => "contact_currents,drain_branching_ratios")),
     )
 
-    cartesian_path = joinpath(cartesian_dir, cartesian_filename(gamma_mr, gamma_ee))
-    save_branching_case!(cartesian_path, sol, semi, gamma_mr, gamma_ee, gamma3,
-                         contact_currents, branching_ratios, normalization_mode, metric)
+    cartesian_path = joinpath(cartesian_dir, base * "_grid.h5")
+    save_cartesian(sol, semi, cartesian_path; nvisnodes = cartesian_nvisnodes)
+    append_branching_data!(
+        cartesian_path,
+        contact_currents,
+        branching_ratios,
+        normalization_mode;
+        contact_names,
+        branch_ratio_contact_names,
+        branch_ratio_labels,
+        metadata_attrs = attrs,
+    )
 
-    mesh_native_path = joinpath(mesh_native_dir, mesh_native_filename(gamma_mr, gamma_ee))
-    save_branching_case!(mesh_native_path, sol, semi, gamma_mr, gamma_ee, gamma3,
-                         contact_currents, branching_ratios, normalization_mode, metric;
-                         mesh_native = true)
+    mesh_native_path = joinpath(mesh_native_dir, base * "_mesh_native.h5")
+    save_mesh_native(sol, semi, mesh_native_path; refine = mesh_native_refine)
+    append_branching_data!(
+        mesh_native_path,
+        contact_currents,
+        branching_ratios,
+        normalization_mode;
+        contact_names,
+        branch_ratio_contact_names,
+        branch_ratio_labels,
+        metadata_attrs = attrs,
+    )
 
     @info "Case" k_case index_global gamma_mr gamma_ee metric transport = basename(transport_path)
     u0_override = use_warm_starts ? copy(sol.u[end]) : nothing

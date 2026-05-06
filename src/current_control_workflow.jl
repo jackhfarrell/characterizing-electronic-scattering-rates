@@ -398,7 +398,7 @@ end
 # ------------------------------------------------------------------------------------------
 # Public entry points
 # ------------------------------------------------------------------------------------------
-# Keep the script-facing API explicit so sweep scripts can read like declarations.
+# Script-facing entrypoints.
 
 current_control_sweep_mode() = haskey(ENV, "SLURM_ARRAY_TASK_ID") ? :worker : :submit
 

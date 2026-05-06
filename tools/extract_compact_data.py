@@ -13,7 +13,7 @@ import numpy as np
 
 # ------------------------------------------------------------------------------------------
 # Loaders
-# These are local so extraction does not depend on the paper figure directories.
+# Load full sweep outputs without importing the figure scripts.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT.parent
 

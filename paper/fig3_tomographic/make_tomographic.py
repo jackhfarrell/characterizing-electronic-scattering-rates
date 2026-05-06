@@ -248,7 +248,6 @@ def draw_tomography_panels(axes: list[plt.Axes], cax: plt.Axes, rows_by_branch: 
 
 # ------------------------------------------------------------------------------------------
 # Make The Figure
-# Everything below is the hand-tuned paper layout.
 # Read the two compact transport sweeps.  The left panel is the temperature
 # scaled sweep; the three right panels are the gamma_3 tomography cuts.
 phase_rows = load_phase_rows_over_north(PHASE_DATA_DIR, f"_{SUFFIX}")
@@ -258,8 +257,7 @@ fig_width = REVTeX_TWO_COLUMN_WIDTH_IN
 fig_height = 2.55
 fig = plt.figure(figsize=(fig_width, fig_height), constrained_layout=False)
 
-# The layout here is deliberately explicit.  It is easier to tweak a paper
-# figure when the axes positions are plain numbers instead of layout magic.
+# Figure layout.
 phase_height = 0.68
 phase_width = phase_height * (fig_height / fig_width)
 phase_left = 0.096

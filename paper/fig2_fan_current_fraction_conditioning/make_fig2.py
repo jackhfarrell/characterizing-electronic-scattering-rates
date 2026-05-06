@@ -46,7 +46,7 @@ plt.rcParams.update(
 
 # ------------------------------------------------------------------------------------------
 # Plot Helpers
-# These compact helpers are copied into the figure so the script is self-contained.
+# Local plotting helpers.
 
 def smooth_heatmap(data: np.ndarray, sigma: float = 2.2) -> np.ndarray:
     mask = np.isfinite(data).astype(float)
@@ -190,7 +190,7 @@ def build_jacobian_metrics(heatmaps: dict[str, np.ndarray], gamma_mr_vals: np.nd
 
 # ------------------------------------------------------------------------------------------
 # Figure Assembly
-# The layout is deliberately numeric because it is a hand-tuned paper figure.
+# Figure layout.
 
 with np.load(DATA_PATH, allow_pickle=False) as data:
     gamma_mr_vals = np.asarray(data["gamma_mr_vals"], dtype=float)

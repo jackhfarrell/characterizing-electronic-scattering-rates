@@ -330,7 +330,7 @@ def draw_fan_schematic(ax, x, y, triangles, jx, jy, jmag):
 
 # ------------------------------------------------------------------------------------------
 # Make The Figure
-# The rest is intentionally top-level: load the preview, draw, save.
+# Load the preview, draw, and save.
 x, y, triangles, jx, jy, jmag = load_mesh_native_current(PREVIEW_PATH)
 
 fig = plt.figure(figsize=(REVTEX_COLUMN_WIDTH_IN, SCHEMATIC_HEIGHT_IN))

@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------------------
 # Sweep specifications
 # ------------------------------------------------------------------------------------------
-# Small data containers keep the scripts readable while workflows own the mechanics.
+# Data containers for sweep workflows.
 
 Base.@kwdef struct SweepPaths
     root::String = project_root()
